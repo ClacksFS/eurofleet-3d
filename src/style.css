@@ -319,6 +319,26 @@ body,
   color: #e6f2ff;
 }
 
+/* Placas verdes oficiais de rodovias europeias (ex: E45) */
+.highway-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #15803d;
+  color: #ffffff;
+  border: 1.5px solid #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  will-change: transform;
+}
+
 /* Camada 2D de bandeiras simples em cima de cada país */
 .flags-layer {
   position: fixed;

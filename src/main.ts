@@ -1,6 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { EuropeMap3D, MAP_EXTRUDE_HEIGHT } from './map/EuropeMap3D';
+import { HighwayLayer3D } from './map/HighwayLayer3D';
 import { FreeMapCamera } from './camera/FreeMapCamera';
 import { getFlagSvg } from './data/countryFlags';
 import { projectLonLat, type CountryMeta } from './data/europeCountries';
@@ -89,6 +90,40 @@ function bootstrap(): void {
   const europeMap = new EuropeMap3D();
   scene.add(europeMap.root);
 
+  // 3b. Camada de rodovias reais (Rota Europeia E45 — OpenStreetMap)
+  const highwayLayer = new HighwayLayer3D();
+  scene.add(highwayLayer.root);
+
+  // 3c. Quadrado de referência de escala real em Munique (~18 km × 18 km ≈ área urbana/industrial)
+  // Na latitude de Munique (48.135°N), 1 unidade do mapa ≈ 45 km => 18 km ≈ 0.40 unidades
+  const [munichX, munichY] = projectLonLat(11.582, 48.1351);
+  const munichSize = 0.4;
+  const munichSquareGroup = new THREE.Group();
+  munichSquareGroup.position.set(munichX, MAP_EXTRUDE_HEIGHT + 0.042, -munichY);
+
+  const squareGeo = new THREE.PlaneGeometry(munichSize, munichSize);
+  squareGeo.rotateX(-Math.PI / 2);
+  const squareMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.35,
+    side: THREE.DoubleSide,
+  });
+  const squareMesh = new THREE.Mesh(squareGeo, squareMat);
+  squareMesh.renderOrder = 1;
+  munichSquareGroup.add(squareMesh);
+
+  const borderEdges = new THREE.EdgesGeometry(squareGeo);
+  const borderLines = new THREE.LineSegments(
+    borderEdges,
+    new THREE.LineBasicMaterial({ color: 0xe0f2fe })
+  );
+  borderLines.position.y = 0.004;
+  borderLines.renderOrder = 2;
+  munichSquareGroup.add(borderLines);
+
+  scene.add(munichSquareGroup);
+
   // 4. Câmera livre (near 0.15 para suportar zoom até 120x sem corte)
   const camera = new THREE.PerspectiveCamera(
     45,
@@ -166,6 +201,16 @@ function bootstrap(): void {
       labelEl,
       estLabelWidth: Math.ceil(city.name.length * charPx) + 8,
     };
+  });
+
+  // 5c. Placas verdes das rodovias europeias (E45)
+  const highwayBadges = highwayLayer.getBadgeAnchors().map((anchor) => {
+    const el = document.createElement('div');
+    el.className = 'highway-badge';
+    el.textContent = anchor.id;
+    el.title = anchor.name;
+    citiesLayer.appendChild(el);
+    return { anchor, el };
   });
 
   btnClosePanel.addEventListener('click', () => selectCountry(null));
@@ -332,14 +377,61 @@ function bootstrap(): void {
     }
   }
 
+  function updateHighwayBadges(): void {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const placed: ScreenBox[] = [];
+    const halfW = 19;
+    const halfH = 11;
+
+    for (const { anchor, el } of highwayBadges) {
+      projectedVec.copy(anchor.position).project(camera);
+      const inFront = projectedVec.z >= -1 && projectedVec.z <= 1;
+      if (!inFront) {
+        el.style.display = 'none';
+        continue;
+      }
+      const screenX = (projectedVec.x * 0.5 + 0.5) * width;
+      const screenY = (-projectedVec.y * 0.5 + 0.5) * height;
+      if (screenX < -24 || screenX > width + 24 || screenY < -24 || screenY > height + 24) {
+        el.style.display = 'none';
+        continue;
+      }
+
+      const box: ScreenBox = {
+        left: screenX - halfW,
+        right: screenX + halfW,
+        top: screenY - halfH,
+        bottom: screenY + halfH,
+      };
+
+      let collides = false;
+      for (const existing of placed) {
+        if (boxesOverlap(box, existing)) {
+          collides = true;
+          break;
+        }
+      }
+
+      if (collides) {
+        el.style.display = 'none';
+      } else {
+        placed.push(box);
+        el.style.display = 'block';
+        el.style.transform = `translate3d(${screenX.toFixed(1)}px, ${screenY.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      }
+    }
+  }
+
   function animate(): void {
     requestAnimationFrame(animate);
 
     const dt = Math.min(clock.getDelta(), 0.05);
     const telemetry = freeCamera.update(dt);
 
-    // Atualiza LOD automático conforme o zoom (2,5x e 12x)
+    // Atualiza LOD automático conforme o zoom (2,5x e 12x) e hierarquia das rodovias (8x)
     const lod = europeMap.updateLOD(telemetry.zoomLevel);
+    highwayLayer.updateForZoom(telemetry.zoomLevel);
     if (lod.label !== lastLodText) {
       lastLodText = lod.label;
       hudLod.textContent = lod.label;
@@ -378,6 +470,7 @@ function bootstrap(): void {
 
     renderer.render(scene, camera);
     updateCityPositions(telemetry.zoomLevel);
+    updateHighwayBadges();
     updateFlagPositions(telemetry.distance);
   }
 

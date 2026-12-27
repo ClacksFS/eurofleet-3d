@@ -86,6 +86,31 @@ export function getFlagSvg(code: string): string {
         <rect x="18" y="16" width="24" height="8" fill="#FFFFFF"/>
       </svg>`;
 
+    case 'AT': // Áustria
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40">
+        <rect width="60" height="13.34" y="0" fill="#ED2939"/>
+        <rect width="60" height="13.34" y="13.33" fill="#FFFFFF"/>
+        <rect width="60" height="13.34" y="26.66" fill="#ED2939"/>
+      </svg>`;
+
+    case 'CZ': // República Tcheca
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40">
+        <rect width="60" height="20" y="0" fill="#FFFFFF"/>
+        <rect width="60" height="20" y="20" fill="#D7141A"/>
+        <polygon points="0,0 30,20 0,40" fill="#11457E"/>
+      </svg>`;
+
+    case 'SK': // Eslováquia
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40">
+        <rect width="60" height="13.34" y="0" fill="#FFFFFF"/>
+        <rect width="60" height="13.34" y="13.33" fill="#0B4EA2"/>
+        <rect width="60" height="13.34" y="26.66" fill="#EE1C25"/>
+        <path d="M13,11 H25 V22 C25,27 19,30 19,30 C19,30 13,27 13,22 Z" fill="#EE1C25" stroke="#FFFFFF" stroke-width="1.2"/>
+        <rect x="18" y="14" width="2" height="11" fill="#FFFFFF"/>
+        <rect x="15.5" y="16.5" width="7" height="1.8" fill="#FFFFFF"/>
+        <rect x="14.5" y="20" width="9" height="1.8" fill="#FFFFFF"/>
+      </svg>`;
+
     default:
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40">
         <rect width="60" height="40" fill="#38bdf8"/>

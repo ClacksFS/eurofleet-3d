@@ -37,6 +37,9 @@ export const EUROPE_CITIES: CityData[] = [
   { name: 'Luxemburgo', countryCode: 'LU', lon: 6.1319, lat: 49.6116, tier: 1, isCapital: true },
   { name: 'Berlim', countryCode: 'DE', lon: 13.405, lat: 52.52, tier: 1, isCapital: true },
   { name: 'Berna', countryCode: 'CH', lon: 7.4474, lat: 46.948, tier: 1, isCapital: true },
+  { name: 'Viena', countryCode: 'AT', lon: 16.3738, lat: 48.2082, tier: 1, isCapital: true },
+  { name: 'Praga', countryCode: 'CZ', lon: 14.4378, lat: 50.0755, tier: 1, isCapital: true },
+  { name: 'Bratislava', countryCode: 'SK', lon: 17.1077, lat: 48.1486, tier: 1, isCapital: true },
   { name: 'Roma', countryCode: 'IT', lon: 12.4964, lat: 41.9028, tier: 1, isCapital: true },
   { name: 'Varsóvia', countryCode: 'PL', lon: 21.0122, lat: 52.2297, tier: 1, isCapital: true },
 
@@ -100,6 +103,18 @@ export const EUROPE_CITIES: CityData[] = [
   // Suíça
   { name: 'Genebra', countryCode: 'CH', lon: 6.1432, lat: 46.2044, tier: 2 },
   { name: 'Basileia', countryCode: 'CH', lon: 7.5886, lat: 47.5596, tier: 2 },
+
+  // Áustria
+  { name: 'Innsbruck', countryCode: 'AT', lon: 11.4041, lat: 47.2692, tier: 2 },
+  { name: 'Salzburgo', countryCode: 'AT', lon: 13.055, lat: 47.8095, tier: 2 },
+  { name: 'Graz', countryCode: 'AT', lon: 15.4395, lat: 47.0707, tier: 2 },
+  { name: 'Linz', countryCode: 'AT', lon: 14.2858, lat: 48.3069, tier: 2 },
+
+  // República Tcheca & Eslováquia
+  { name: 'Brno', countryCode: 'CZ', lon: 16.6068, lat: 49.1951, tier: 2 },
+  { name: 'Ostrava', countryCode: 'CZ', lon: 18.2625, lat: 49.8209, tier: 2 },
+  { name: 'Košice', countryCode: 'SK', lon: 21.2611, lat: 48.7164, tier: 2 },
+  { name: 'Žilina', countryCode: 'SK', lon: 18.7408, lat: 49.2231, tier: 2 },
 
   // Itália
   { name: 'Nápoles', countryCode: 'IT', lon: 14.2681, lat: 40.8518, tier: 2 },
@@ -171,6 +186,18 @@ export const EUROPE_CITIES: CityData[] = [
   { name: 'Lausanne', countryCode: 'CH', lon: 6.6323, lat: 46.5197, tier: 3 },
   { name: 'Lucerna', countryCode: 'CH', lon: 8.3093, lat: 47.0502, tier: 3 },
   { name: 'Lugano', countryCode: 'CH', lon: 8.9511, lat: 46.0037, tier: 3 },
+
+  // Áustria
+  { name: 'Kufstein', countryCode: 'AT', lon: 12.1708, lat: 47.583, tier: 3 },
+  { name: 'Klagenfurt', countryCode: 'AT', lon: 14.305, lat: 46.6247, tier: 3 },
+  { name: 'Villach', countryCode: 'AT', lon: 13.8558, lat: 46.6111, tier: 3 },
+  { name: 'Bregenz', countryCode: 'AT', lon: 9.7471, lat: 47.5031, tier: 3 },
+
+  // República Tcheca & Eslováquia
+  { name: 'Plzen', countryCode: 'CZ', lon: 13.3776, lat: 49.7384, tier: 3 },
+  { name: 'Liberec', countryCode: 'CZ', lon: 15.0543, lat: 50.7663, tier: 3 },
+  { name: 'Nitra', countryCode: 'SK', lon: 18.0845, lat: 48.3061, tier: 3 },
+  { name: 'Banská Bystrica', countryCode: 'SK', lon: 19.1462, lat: 48.7363, tier: 3 },
 
   // Itália
   { name: 'Verona', countryCode: 'IT', lon: 10.9916, lat: 45.4384, tier: 3 },
