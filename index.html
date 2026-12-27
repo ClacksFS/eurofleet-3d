@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EuroFleet 3D — Gerenciador de Frota</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="map-canvas"></canvas>
+
+      <!-- Barra superior -->
+      <header class="hud-top">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <h1>EuroFleet <span>3D</span></h1>
+          <span class="badge">Europa · 11 Países</span>
+        </div>
+
+        <div class="hud-telemetry">
+          <div class="telemetry-pill" title="Nível de detalhe dos contornos">
+            <span class="label">LOD</span>
+            <strong id="hud-lod">Médio</strong>
+          </div>
+          <div class="telemetry-pill" title="Inclinação atual da câmera">
+            <span class="label">Inclinação</span>
+            <strong id="hud-pitch">0°</strong>
+          </div>
+          <div class="telemetry-pill" title="Altitude / Zoom da câmera">
+            <span class="label">Zoom</span>
+            <strong id="hud-zoom">100%</strong>
+          </div>
+        </div>
+      </header>
+
+      <!-- Tooltip de país ao passar o mouse -->
+      <div id="country-tooltip" class="country-tooltip hidden">
+        <span class="country-code" id="tooltip-code">DE</span>
+        <span class="country-name" id="tooltip-name">Alemanha</span>
+      </div>
+
+      <!-- Painel de controles rápidos -->
+      <aside class="hud-controls">
+        <div class="controls-header">
+          <span>Controles da Câmera</span>
+          <div class="quick-actions">
+            <button id="btn-tilt-45" type="button" title="Alternar inclinação 45° (T)">45° <kbd>T</kbd></button>
+            <button id="btn-top-down" type="button" title="Vista superior (Home)">Topo <kbd>Home</kbd></button>
+          </div>
+        </div>
+        <ul class="controls-list">
+          <li><strong>Scroll:</strong> Zoom no cursor</li>
+          <li><strong>Botão Esq. / Setas:</strong> Mover mapa</li>
+          <li><strong>Botão Dir. ou Meio:</strong> Girar e inclinar (até 65°)</li>
+          <li><strong>Tecla T:</strong> Alternar inclinação 45°</li>
+          <li><strong>Tecla Home:</strong> Vista superior (0°)</li>
+        </ul>
+      </aside>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
