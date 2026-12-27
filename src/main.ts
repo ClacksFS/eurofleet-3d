@@ -2,9 +2,12 @@ import './style.css';
 import * as THREE from 'three';
 import { EuropeMap3D } from './map/EuropeMap3D';
 import { FreeMapCamera } from './camera/FreeMapCamera';
+import { getFlagSvg } from './data/countryFlags';
+import type { CountryMeta } from './data/europeCountries';
 
 function bootstrap(): void {
   const canvas = document.getElementById('map-canvas') as HTMLCanvasElement;
+  const flagsLayer = document.getElementById('flags-layer')!;
   const hudLod = document.getElementById('hud-lod')!;
   const hudPitch = document.getElementById('hud-pitch')!;
   const hudZoom = document.getElementById('hud-zoom')!;
@@ -13,6 +16,12 @@ function bootstrap(): void {
   const tooltip = document.getElementById('country-tooltip')!;
   const tooltipCode = document.getElementById('tooltip-code')!;
   const tooltipName = document.getElementById('tooltip-name')!;
+
+  // Elementos da janelinha pequena do país selecionado
+  const countryPanel = document.getElementById('country-panel')!;
+  const panelFlag = document.getElementById('panel-flag')!;
+  const panelCountryName = document.getElementById('panel-country-name')!;
+  const btnClosePanel = document.getElementById('btn-close-panel')!;
 
   // 1. Cena, névoa atmosférica suave e renderizador
   const scene = new THREE.Scene();
@@ -53,7 +62,7 @@ function bootstrap(): void {
   rimLight.position.set(-45, 25, -40);
   scene.add(rimLight);
 
-  // 3. Mapa 3D da Europa (11 países sobre oceano com LOD automático)
+  // 3. Mapa 3D da Europa (11 países separados sobre oceano com LOD automático)
   const europeMap = new EuropeMap3D();
   scene.add(europeMap.root);
 
@@ -69,11 +78,87 @@ function bootstrap(): void {
   btnTilt45.addEventListener('click', () => freeCamera.toggleTilt45());
   btnTopDown.addEventListener('click', () => freeCamera.resetTopDown());
 
-  // 5. Detecção de país sob o cursor (hover + tooltip)
+  // 5. Bandeiras 2D simples posicionadas em cima de cada país
+  const flagAnchors = europeMap.getCountryAnchors();
+  const flagElements = new Map<string, HTMLDivElement>();
+
+  function selectCountry(countryId: string | null): void {
+    const meta: CountryMeta | null = europeMap.setSelectedCountry(countryId);
+
+    // Atualiza destaque/escurecimento das bandeiras 2D
+    for (const [id, el] of flagElements.entries()) {
+      el.classList.toggle('is-selected', countryId !== null && id === countryId);
+      el.classList.toggle('is-dimmed', countryId !== null && id !== countryId);
+    }
+
+    if (meta) {
+      panelFlag.innerHTML = getFlagSvg(meta.code);
+      panelCountryName.textContent = meta.name;
+      countryPanel.classList.remove('hidden');
+    } else {
+      countryPanel.classList.add('hidden');
+    }
+  }
+
+  for (const anchor of flagAnchors) {
+    const el = document.createElement('div');
+    el.className = 'country-flag-marker';
+    el.title = anchor.meta.name;
+    el.innerHTML = getFlagSvg(anchor.meta.code);
+
+    // Clicar diretamente na bandeira também seleciona o país
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectCountry(anchor.meta.id);
+    });
+
+    flagsLayer.appendChild(el);
+    flagElements.set(anchor.meta.id, el);
+  }
+
+  btnClosePanel.addEventListener('click', () => selectCountry(null));
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && europeMap.getSelectedCountryId() !== null) {
+      selectCountry(null);
+    }
+  });
+
+  // 6. Raycast para hover e clique nos países (diferenciando clique de arrasto)
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2(-999, -999);
   let pointerScreen = { x: 0, y: 0 };
   let pointerInside = false;
+  let downPos: { x: number; y: number } | null = null;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button === 0) {
+      downPos = { x: e.clientX, y: e.clientY };
+    }
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.button !== 0 || !downPos) return;
+    const moved = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+    downPos = null;
+
+    // Só conta como clique de seleção se o mouse não arrastou o mapa
+    if (moved < 6) {
+      const rect = canvas.getBoundingClientRect();
+      const clickNdc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(clickNdc, camera);
+      const hits = raycaster.intersectObjects(europeMap.getActiveMeshes(), false);
+      if (hits.length > 0) {
+        const hitId = hits[0].object.userData.countryId as string | undefined;
+        selectCountry(hitId ?? null);
+      } else {
+        // Clicou no oceano -> limpa seleção e restaura todos os países
+        selectCountry(null);
+      }
+    }
+  });
 
   canvas.addEventListener('pointermove', (e) => {
     const rect = canvas.getBoundingClientRect();
@@ -89,16 +174,45 @@ function bootstrap(): void {
     tooltip.classList.add('hidden');
   });
 
-  // 6. Redimensionamento responsivo
+  // 7. Redimensionamento responsivo
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
-  // 7. Loop principal
+  // 8. Loop principal
   const clock = new THREE.Clock();
+  const projectedVec = new THREE.Vector3();
   let lastLodText = '';
+
+  function updateFlagPositions(distance: number): void {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    // Escala sutil para manter as bandeiras legíveis sem poluir de longe
+    const scale = THREE.MathUtils.clamp(52 / Math.max(distance, 18), 0.78, 1.25);
+
+    for (const anchor of flagAnchors) {
+      const el = flagElements.get(anchor.meta.id);
+      if (!el) continue;
+
+      projectedVec.copy(anchor.position).project(camera);
+      const inFront = projectedVec.z >= -1 && projectedVec.z <= 1;
+
+      if (!inFront) {
+        el.style.display = 'none';
+        continue;
+      }
+
+      const screenX = (projectedVec.x * 0.5 + 0.5) * width;
+      const screenY = (-projectedVec.y * 0.5 + 0.5) * height;
+
+      el.style.display = 'block';
+      const isSelected = europeMap.getSelectedCountryId() === anchor.meta.id;
+      const finalScale = isSelected ? scale * 1.18 : scale;
+      el.style.transform = `translate3d(${screenX.toFixed(1)}px, ${screenY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${finalScale.toFixed(2)})`;
+    }
+  }
 
   function animate(): void {
     requestAnimationFrame(animate);
@@ -141,6 +255,7 @@ function bootstrap(): void {
     }
 
     renderer.render(scene, camera);
+    updateFlagPositions(telemetry.distance);
   }
 
   animate();

@@ -9,6 +9,9 @@
     <div id="app">
       <canvas id="map-canvas"></canvas>
 
+      <!-- Camada 2D de bandeiras simples em cima de cada país -->
+      <div id="flags-layer" class="flags-layer"></div>
+
       <!-- Barra superior -->
       <header class="hud-top">
         <div class="brand">
@@ -38,6 +41,35 @@
         <span class="country-code" id="tooltip-code">DE</span>
         <span class="country-name" id="tooltip-name">Alemanha</span>
       </div>
+
+      <!-- Janelinha pequena do país selecionado -->
+      <section id="country-panel" class="country-panel hidden" aria-live="polite">
+        <div class="country-panel-header">
+          <div class="country-panel-title">
+            <span id="panel-flag" class="panel-flag"></span>
+            <h2 id="panel-country-name">País</h2>
+          </div>
+          <button id="btn-close-panel" class="panel-close" type="button" title="Fechar (Esc)">×</button>
+        </div>
+        <div class="country-panel-rows">
+          <div class="info-row">
+            <span class="row-label">Linha 1</span>
+            <span class="row-value" id="panel-line-1">—</span>
+          </div>
+          <div class="info-row">
+            <span class="row-label">Linha 2</span>
+            <span class="row-value" id="panel-line-2">—</span>
+          </div>
+          <div class="info-row">
+            <span class="row-label">Linha 3</span>
+            <span class="row-value" id="panel-line-3">—</span>
+          </div>
+          <div class="info-row">
+            <span class="row-label">Linha 4</span>
+            <span class="row-value" id="panel-line-4">—</span>
+          </div>
+        </div>
+      </section>
 
       <!-- Painel de controles rápidos -->
       <aside class="hud-controls">

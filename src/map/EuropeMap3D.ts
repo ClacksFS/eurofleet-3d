@@ -3,6 +3,7 @@ import { feature } from 'topojson-client';
 import type { Topology, GeometryCollection } from 'topojson-specification';
 import countries110m from 'world-atlas/countries-110m.json';
 import countries50m from 'world-atlas/countries-50m.json';
+import europeHighRes from '../data/europeHighRes.json';
 import {
   EUROPE_COUNTRIES,
   TARGET_COUNTRY_IDS,
@@ -21,9 +22,9 @@ export interface LodInfo {
 }
 
 const LOD_METADATA: Record<LodLevel, LodInfo> = {
-  0: { level: 0, label: 'Baixo', detailText: 'Continental (simplificado)' },
-  1: { level: 1, label: 'Médio', detailText: 'Regional (110m)' },
-  2: { level: 2, label: 'Alto', detailText: 'Detalhado (50m)' },
+  0: { level: 0, label: 'Baixo', detailText: 'Simples (110m)' },
+  1: { level: 1, label: 'Médio', detailText: 'Regional (50m)' },
+  2: { level: 2, label: 'Alto', detailText: 'Realista (Eurostat 1:3M)' },
 };
 
 interface GeoFeature {
@@ -40,8 +41,10 @@ export class EuropeMap3D {
   public readonly root = new THREE.Group();
   private readonly lodGroups: [THREE.Group, THREE.Group, THREE.Group];
   private readonly countryMaterials = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly countryBorderMaterials = new Map<string, THREE.LineBasicMaterial>();
   private currentLod: LodLevel = 1;
   private hoveredCountryId: string | null = null;
+  private selectedCountryId: string | null = null;
 
   constructor() {
     this.root.name = 'EuropeMap3D';
@@ -49,7 +52,7 @@ export class EuropeMap3D {
     // 1. Criar oceano 3D + grade náutica sutil
     this.root.add(this.createOcean());
 
-    // 2. Criar materiais compartilhados por país (assim hover funciona em todos os LODs)
+    // 2. Criar materiais compartilhados por país (hover e seleção funcionam em todos os LODs)
     for (const meta of Object.values(EUROPE_COUNTRIES)) {
       const mat = new THREE.MeshStandardMaterial({
         color: meta.color,
@@ -57,6 +60,13 @@ export class EuropeMap3D {
         metalness: 0.08,
       });
       this.countryMaterials.set(meta.id, mat);
+
+      const borderMat = new THREE.LineBasicMaterial({
+        color: meta.borderColor,
+        transparent: true,
+        opacity: 0.72,
+      });
+      this.countryBorderMaterials.set(meta.id, borderMat);
     }
 
     // 3. Construir os 3 níveis de detalhe (LOD 0, LOD 1, LOD 2)
@@ -73,10 +83,13 @@ export class EuropeMap3D {
     const geo50 = feature(topo50, topo50.objects.countries) as unknown as {
       features: GeoFeature[];
     };
+    const geoHighRes = europeHighRes as unknown as {
+      features: GeoFeature[];
+    };
 
-    const lod0 = this.buildLodGroup(geo110.features, 0.32, 0.04); // Baixo
-    const lod1 = this.buildLodGroup(geo110.features, 0, 0.05); // Médio
-    const lod2 = this.buildLodGroup(geo50.features, 0, 0.06); // Alto
+    const lod0 = this.buildLodGroup(geo110.features, 0.16, 0.025); // Baixo (simples sem zoom)
+    const lod1 = this.buildLodGroup(geo50.features, 0, 0.015); // Médio (50m)
+    const lod2 = this.buildLodGroup(geoHighRes.features, 0, 0); // Alto (Eurostat 1:3M realista)
 
     lod0.name = 'LOD_0_LOW';
     lod1.name = 'LOD_1_MEDIUM';
@@ -85,7 +98,7 @@ export class EuropeMap3D {
     this.lodGroups = [lod0, lod1, lod2];
     this.root.add(lod0, lod1, lod2);
 
-    this.applyLodVisibility(1);
+    this.applyLodVisibility(0);
   }
 
   private createOcean(): THREE.Group {
@@ -191,8 +204,8 @@ export class EuropeMap3D {
 
       const extrudeGeo = new THREE.ExtrudeGeometry(shapes, {
         depth: EXTRUDE_HEIGHT,
-        bevelEnabled: true,
-        bevelThickness: 0.06,
+        bevelEnabled: bevelSize > 0,
+        bevelThickness: bevelSize > 0 ? 0.04 : 0,
         bevelSize,
         bevelSegments: 1,
         curveSegments: 1,
@@ -212,18 +225,14 @@ export class EuropeMap3D {
       };
       group.add(mesh);
 
-      // Linha de contorno nítida sobre o relevo
+      // Linha de contorno nítida sobre o relevo (compartilhada por país para destacar na seleção)
       if (borderPositions.length > 0) {
         const lineGeo = new THREE.BufferGeometry();
         lineGeo.setAttribute(
           'position',
           new THREE.Float32BufferAttribute(borderPositions, 3)
         );
-        const lineMat = new THREE.LineBasicMaterial({
-          color: meta.borderColor,
-          transparent: true,
-          opacity: 0.72,
-        });
+        const lineMat = this.countryBorderMaterials.get(id)!;
         const lines = new THREE.LineSegments(lineGeo, lineMat);
         group.add(lines);
       }
@@ -236,7 +245,7 @@ export class EuropeMap3D {
     pts: [number, number][],
     out: number[]
   ): void {
-    const borderY = EXTRUDE_HEIGHT + 0.08;
+    const borderY = EXTRUDE_HEIGHT + 0.05;
     for (let i = 0; i < pts.length - 1; i++) {
       const [x1, y1] = pts[i];
       const [x2, y2] = pts[i + 1];
@@ -253,19 +262,22 @@ export class EuropeMap3D {
   /**
    * Atualiza automaticamente o nível de detalhe dos contornos conforme o zoom (distância da câmera),
    * com histerese leve para evitar alternância brusca na borda de transição.
+   * - Sem zoom (distante): Baixo (simples 110m)
+   * - Zoom médio: Médio (50m)
+   * - Com zoom próximo: Alto (Eurostat 1:3M realista)
    */
   public updateLOD(cameraDistance: number): LodInfo {
     let nextLod: LodLevel = this.currentLod;
 
     if (this.currentLod === 0) {
-      if (cameraDistance < 58) nextLod = 1;
-      if (cameraDistance < 26) nextLod = 2;
+      if (cameraDistance < 50) nextLod = 1;
+      if (cameraDistance < 32) nextLod = 2;
     } else if (this.currentLod === 1) {
-      if (cameraDistance > 64) nextLod = 0;
-      else if (cameraDistance < 26) nextLod = 2;
+      if (cameraDistance > 55) nextLod = 0;
+      else if (cameraDistance < 32) nextLod = 2;
     } else {
-      if (cameraDistance > 31) nextLod = 1;
-      if (cameraDistance > 64) nextLod = 0;
+      if (cameraDistance > 36) nextLod = 1;
+      if (cameraDistance > 55) nextLod = 0;
     }
 
     if (nextLod !== this.currentLod) {
@@ -293,27 +305,76 @@ export class EuropeMap3D {
       return countryId ? EUROPE_COUNTRIES[countryId] ?? null : null;
     }
 
-    // Restaura cor anterior
-    if (this.hoveredCountryId) {
-      const prevMeta = EUROPE_COUNTRIES[this.hoveredCountryId];
-      const prevMat = this.countryMaterials.get(this.hoveredCountryId);
-      if (prevMeta && prevMat) {
-        prevMat.color.setHex(prevMeta.color);
-      }
-    }
-
     this.hoveredCountryId = countryId;
+    this.refreshCountryAppearance();
+    return countryId ? EUROPE_COUNTRIES[countryId] ?? null : null;
+  }
 
-    // Aplica destaque ao novo país
-    if (countryId) {
-      const meta = EUROPE_COUNTRIES[countryId];
-      const mat = this.countryMaterials.get(countryId);
-      if (meta && mat) {
-        mat.color.setHex(meta.hoverColor);
-        return meta;
-      }
+  public setSelectedCountry(countryId: string | null): CountryMeta | null {
+    if (this.selectedCountryId === countryId) {
+      return countryId ? EUROPE_COUNTRIES[countryId] ?? null : null;
     }
 
-    return null;
+    this.selectedCountryId = countryId;
+    this.refreshCountryAppearance();
+    return countryId ? EUROPE_COUNTRIES[countryId] ?? null : null;
+  }
+
+  public getSelectedCountryId(): string | null {
+    return this.selectedCountryId;
+  }
+
+  /**
+   * Atualiza o destaque visual:
+   * - Se um país está selecionado, ele fica iluminado/destacado e os outros 10 ficam mais escuros.
+   * - Se nenhum está selecionado, aplica cor normal ou cor de hover.
+   */
+  private refreshCountryAppearance(): void {
+    const hasSelection = this.selectedCountryId !== null;
+
+    for (const meta of Object.values(EUROPE_COUNTRIES)) {
+      const mat = this.countryMaterials.get(meta.id);
+      const borderMat = this.countryBorderMaterials.get(meta.id);
+      if (!mat || !borderMat) continue;
+
+      const isSelected = this.selectedCountryId === meta.id;
+      const isHovered = this.hoveredCountryId === meta.id;
+
+      if (hasSelection) {
+        if (isSelected) {
+          mat.color.setHex(meta.selectedColor);
+          mat.emissive.setHex(0x1f4d36);
+          mat.emissiveIntensity = 0.45;
+          borderMat.color.setHex(0xffffff);
+          borderMat.opacity = 1.0;
+        } else {
+          // Outros países ficam um pouco mais escuros para destacar o selecionado
+          mat.color.setHex(meta.color).multiplyScalar(isHovered ? 0.68 : 0.52);
+          mat.emissive.setHex(0x000000);
+          mat.emissiveIntensity = 0;
+          borderMat.color.setHex(meta.borderColor);
+          borderMat.opacity = 0.35;
+        }
+      } else {
+        mat.color.setHex(isHovered ? meta.hoverColor : meta.color);
+        mat.emissive.setHex(0x000000);
+        mat.emissiveIntensity = 0;
+        borderMat.color.setHex(meta.borderColor);
+        borderMat.opacity = isHovered ? 0.95 : 0.72;
+      }
+    }
+  }
+
+  /**
+   * Retorna as posições 3D (sobre o topo de cada país) onde ficam ancoradas as bandeiras 2D.
+   */
+  public getCountryAnchors(): Array<{ meta: CountryMeta; position: THREE.Vector3 }> {
+    return Object.values(EUROPE_COUNTRIES).map((meta) => {
+      const [x, y] = projectLonLat(meta.flagLonLat[0], meta.flagLonLat[1]);
+      return {
+        meta,
+        position: new THREE.Vector3(x, EXTRUDE_HEIGHT + 0.14, -y),
+      };
+    });
   }
 }
