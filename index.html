@@ -9,6 +9,9 @@
     <div id="app">
       <canvas id="map-canvas"></canvas>
 
+      <!-- Camada 2D de cidades (pontos + nomes com anticolisão em 3 grupos de zoom) -->
+      <div id="cities-layer" class="cities-layer"></div>
+
       <!-- Camada 2D de bandeiras simples em cima de cada país -->
       <div id="flags-layer" class="flags-layer"></div>
 
@@ -33,6 +36,14 @@
             <span class="label">Zoom</span>
             <strong id="hud-zoom">100%</strong>
           </div>
+          <button
+            id="btn-reset-camera"
+            class="btn-reset-camera"
+            type="button"
+            title="Voltar à inclinação e posição normal da câmera (Home)"
+          >
+            ↺ Câmera Normal
+          </button>
         </div>
       </header>
 

@@ -35,7 +35,7 @@ interface GeoFeature {
   } | null;
 }
 
-const EXTRUDE_HEIGHT = 0.55;
+export const MAP_EXTRUDE_HEIGHT = 0.35;
 
 export class EuropeMap3D {
   public readonly root = new THREE.Group();
@@ -203,9 +203,9 @@ export class EuropeMap3D {
       if (shapes.length === 0) continue;
 
       const extrudeGeo = new THREE.ExtrudeGeometry(shapes, {
-        depth: EXTRUDE_HEIGHT,
+        depth: MAP_EXTRUDE_HEIGHT,
         bevelEnabled: bevelSize > 0,
-        bevelThickness: bevelSize > 0 ? 0.04 : 0,
+        bevelThickness: bevelSize > 0 ? 0.03 : 0,
         bevelSize,
         bevelSegments: 1,
         curveSegments: 1,
@@ -245,7 +245,7 @@ export class EuropeMap3D {
     pts: [number, number][],
     out: number[]
   ): void {
-    const borderY = EXTRUDE_HEIGHT + 0.05;
+    const borderY = MAP_EXTRUDE_HEIGHT + 0.04;
     for (let i = 0; i < pts.length - 1; i++) {
       const [x1, y1] = pts[i];
       const [x2, y2] = pts[i + 1];
@@ -260,24 +260,23 @@ export class EuropeMap3D {
   }
 
   /**
-   * Atualiza automaticamente o nível de detalhe dos contornos conforme o zoom (distância da câmera),
-   * com histerese leve para evitar alternância brusca na borda de transição.
-   * - Sem zoom (distante): Baixo (simples 110m)
-   * - Zoom médio: Médio (50m)
-   * - Com zoom próximo: Alto (Eurostat 1:3M realista)
+   * Atualiza automaticamente o nível de detalhe dos contornos conforme o zoom (x):
+   * - Abaixo de 2,5x: Baixo (simples 110m)
+   * - De 2,5x a 12x: Médio (50m)
+   * - A partir de 12x: Alto (Eurostat 1:3M realista)
    */
-  public updateLOD(cameraDistance: number): LodInfo {
+  public updateLOD(zoomLevel: number): LodInfo {
     let nextLod: LodLevel = this.currentLod;
 
     if (this.currentLod === 0) {
-      if (cameraDistance < 50) nextLod = 1;
-      if (cameraDistance < 32) nextLod = 2;
+      if (zoomLevel >= 12.0) nextLod = 2;
+      else if (zoomLevel >= 2.5) nextLod = 1;
     } else if (this.currentLod === 1) {
-      if (cameraDistance > 55) nextLod = 0;
-      else if (cameraDistance < 32) nextLod = 2;
+      if (zoomLevel < 2.35) nextLod = 0;
+      else if (zoomLevel >= 12.0) nextLod = 2;
     } else {
-      if (cameraDistance > 36) nextLod = 1;
-      if (cameraDistance > 55) nextLod = 0;
+      if (zoomLevel < 2.35) nextLod = 0;
+      else if (zoomLevel < 11.4) nextLod = 1;
     }
 
     if (nextLod !== this.currentLod) {
@@ -373,7 +372,7 @@ export class EuropeMap3D {
       const [x, y] = projectLonLat(meta.flagLonLat[0], meta.flagLonLat[1]);
       return {
         meta,
-        position: new THREE.Vector3(x, EXTRUDE_HEIGHT + 0.14, -y),
+        position: new THREE.Vector3(x, MAP_EXTRUDE_HEIGHT + 0.12, -y),
       };
     });
   }

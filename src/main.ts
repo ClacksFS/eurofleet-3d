@@ -1,18 +1,41 @@
 import './style.css';
 import * as THREE from 'three';
-import { EuropeMap3D } from './map/EuropeMap3D';
+import { EuropeMap3D, MAP_EXTRUDE_HEIGHT } from './map/EuropeMap3D';
 import { FreeMapCamera } from './camera/FreeMapCamera';
 import { getFlagSvg } from './data/countryFlags';
-import type { CountryMeta } from './data/europeCountries';
+import { projectLonLat, type CountryMeta } from './data/europeCountries';
+import {
+  EUROPE_CITIES,
+  CITY_TIER_MIN_ZOOM,
+  type CityData,
+} from './data/europeCities';
+
+interface CityMarkerItem {
+  city: CityData;
+  minZoom: number;
+  position: THREE.Vector3;
+  rootEl: HTMLDivElement;
+  labelEl: HTMLSpanElement;
+  estLabelWidth: number;
+}
+
+interface ScreenBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
 
 function bootstrap(): void {
   const canvas = document.getElementById('map-canvas') as HTMLCanvasElement;
+  const citiesLayer = document.getElementById('cities-layer')!;
   const flagsLayer = document.getElementById('flags-layer')!;
   const hudLod = document.getElementById('hud-lod')!;
   const hudPitch = document.getElementById('hud-pitch')!;
   const hudZoom = document.getElementById('hud-zoom')!;
   const btnTilt45 = document.getElementById('btn-tilt-45')!;
   const btnTopDown = document.getElementById('btn-top-down')!;
+  const btnResetCamera = document.getElementById('btn-reset-camera')!;
   const tooltip = document.getElementById('country-tooltip')!;
   const tooltipCode = document.getElementById('tooltip-code')!;
   const tooltipName = document.getElementById('tooltip-name')!;
@@ -66,17 +89,18 @@ function bootstrap(): void {
   const europeMap = new EuropeMap3D();
   scene.add(europeMap.root);
 
-  // 4. Câmera livre
+  // 4. Câmera livre (near 0.15 para suportar zoom até 120x sem corte)
   const camera = new THREE.PerspectiveCamera(
     45,
     window.innerWidth / window.innerHeight,
-    0.5,
-    450
+    0.15,
+    520
   );
   const freeCamera = new FreeMapCamera(camera, canvas);
 
   btnTilt45.addEventListener('click', () => freeCamera.toggleTilt45());
   btnTopDown.addEventListener('click', () => freeCamera.resetTopDown());
+  btnResetCamera.addEventListener('click', () => freeCamera.resetTopDown());
 
   // 5. Bandeiras 2D simples posicionadas em cima de cada país
   const flagAnchors = europeMap.getCountryAnchors();
@@ -115,6 +139,34 @@ function bootstrap(): void {
     flagsLayer.appendChild(el);
     flagElements.set(anchor.meta.id, el);
   }
+
+  // 5b. Cidades em 3 grupos de zoom (2,5x, 12x, 35x) com anticolisão de nomes
+  const cityItems: CityMarkerItem[] = EUROPE_CITIES.map((city) => {
+    const [mx, my] = projectLonLat(city.lon, city.lat);
+    const rootEl = document.createElement('div');
+    rootEl.className = `city-marker tier-${city.tier}${city.isCapital ? ' is-capital' : ''}`;
+
+    const dotEl = document.createElement('span');
+    dotEl.className = 'city-dot';
+
+    const labelEl = document.createElement('span');
+    labelEl.className = 'city-label';
+    labelEl.textContent = city.name;
+
+    rootEl.appendChild(dotEl);
+    rootEl.appendChild(labelEl);
+    citiesLayer.appendChild(rootEl);
+
+    const charPx = city.isCapital ? 7.4 : city.tier === 3 ? 6.4 : 6.9;
+    return {
+      city,
+      minZoom: CITY_TIER_MIN_ZOOM[city.tier],
+      position: new THREE.Vector3(mx, MAP_EXTRUDE_HEIGHT + 0.06, -my),
+      rootEl,
+      labelEl,
+      estLabelWidth: Math.ceil(city.name.length * charPx) + 8,
+    };
+  });
 
   btnClosePanel.addEventListener('click', () => selectCountry(null));
   window.addEventListener('keydown', (e) => {
@@ -214,14 +266,80 @@ function bootstrap(): void {
     }
   }
 
+  function boxesOverlap(a: ScreenBox, b: ScreenBox): boolean {
+    return !(
+      a.right < b.left ||
+      a.left > b.right ||
+      a.bottom < b.top ||
+      a.top > b.bottom
+    );
+  }
+
+  function updateCityPositions(zoomLevel: number): void {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const placedLabels: ScreenBox[] = [];
+    const labelHalfH = 9;
+    const pad = 3;
+
+    for (const item of cityItems) {
+      if (zoomLevel < item.minZoom) {
+        item.rootEl.style.display = 'none';
+        continue;
+      }
+
+      projectedVec.copy(item.position).project(camera);
+      const inFront = projectedVec.z >= -1 && projectedVec.z <= 1;
+      if (!inFront) {
+        item.rootEl.style.display = 'none';
+        continue;
+      }
+
+      const screenX = (projectedVec.x * 0.5 + 0.5) * width;
+      const screenY = (-projectedVec.y * 0.5 + 0.5) * height;
+
+      if (screenX < -24 || screenX > width + 24 || screenY < -24 || screenY > height + 24) {
+        item.rootEl.style.display = 'none';
+        continue;
+      }
+
+      // Ponto da cidade sempre visível dentro do nível de zoom
+      item.rootEl.style.display = 'flex';
+      item.rootEl.style.transform = `translate3d(${screenX.toFixed(1)}px, ${screenY.toFixed(1)}px, 0)`;
+
+      // Verifica se o nome colide com outro nome já exibido
+      const box: ScreenBox = {
+        left: screenX + 6 - pad,
+        right: screenX + 6 + item.estLabelWidth + pad,
+        top: screenY - labelHalfH - pad,
+        bottom: screenY + labelHalfH + pad,
+      };
+
+      let collides = false;
+      for (const existing of placedLabels) {
+        if (boxesOverlap(box, existing)) {
+          collides = true;
+          break;
+        }
+      }
+
+      if (collides) {
+        item.labelEl.style.visibility = 'hidden';
+      } else {
+        item.labelEl.style.visibility = 'visible';
+        placedLabels.push(box);
+      }
+    }
+  }
+
   function animate(): void {
     requestAnimationFrame(animate);
 
     const dt = Math.min(clock.getDelta(), 0.05);
     const telemetry = freeCamera.update(dt);
 
-    // Atualiza LOD automático conforme a distância/zoom
-    const lod = europeMap.updateLOD(telemetry.distance);
+    // Atualiza LOD automático conforme o zoom (2,5x e 12x)
+    const lod = europeMap.updateLOD(telemetry.zoomLevel);
     if (lod.label !== lastLodText) {
       lastLodText = lod.label;
       hudLod.textContent = lod.label;
@@ -232,7 +350,11 @@ function bootstrap(): void {
     }
 
     hudPitch.textContent = `${telemetry.pitchDeg}°`;
-    hudZoom.textContent = `${telemetry.zoomPercent}%`;
+    const zoomStr =
+      telemetry.zoomLevel >= 10
+        ? `${telemetry.zoomLevel.toFixed(0)}x`
+        : `${telemetry.zoomLevel.toFixed(1).replace('.', ',')}x`;
+    hudZoom.textContent = zoomStr;
 
     // Atualiza destaque do país sob o cursor
     if (pointerInside) {
@@ -255,6 +377,7 @@ function bootstrap(): void {
     }
 
     renderer.render(scene, camera);
+    updateCityPositions(telemetry.zoomLevel);
     updateFlagPositions(telemetry.distance);
   }
 

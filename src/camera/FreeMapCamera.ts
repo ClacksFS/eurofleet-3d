@@ -7,24 +7,25 @@ export interface CameraTelemetry {
   pitchDeg: number;
   yawDeg: number;
   distance: number;
-  zoomPercent: number;
+  zoomLevel: number;
 }
 
 export class FreeMapCamera {
   public readonly camera: THREE.PerspectiveCamera;
   private readonly domElement: HTMLElement;
 
-  // Limites de navegação
-  private readonly minDistance = 9;
-  private readonly maxDistance = 105;
-  private readonly defaultDistance = 54;
+  // Escala de zoom: zoomLevel = zoomRefDistance / distance (0,7x até 120x)
+  private readonly zoomRefDistance = 120;
+  private readonly minDistance = 1.0; // 120x
+  private readonly maxDistance = 171.4; // ~0.7x
+  private readonly defaultDistance = 64; // ~1.9x (Europa inteira visível)
   private readonly maxPitchRad = 65 * DEG2RAD;
   private readonly tiltPresetRad = 45 * DEG2RAD;
   private readonly mapBounds = { minX: -38, maxX: 40, minZ: -34, maxZ: 34 };
 
   // Estado alvo (suavizado) e estado atual
-  private readonly target = new THREE.Vector3(0, 0, 0);
-  private readonly desiredTarget = new THREE.Vector3(0, 0, 0);
+  private readonly target = new THREE.Vector3(0, 0, -1);
+  private readonly desiredTarget = new THREE.Vector3(0, 0, -1);
 
   private distance = this.defaultDistance;
   private desiredDistance = this.defaultDistance;
@@ -94,7 +95,7 @@ export class FreeMapCamera {
   public resetTopDown(): void {
     this.desiredPitch = 0;
     this.desiredYaw = 0;
-    this.desiredTarget.set(0, 0, 0);
+    this.desiredTarget.set(0, 0, -1);
     this.desiredDistance = this.defaultDistance;
   }
 
@@ -154,7 +155,7 @@ export class FreeMapCamera {
 
       this.desiredYaw -= dx * yawSpeed;
       this.desiredPitch = THREE.MathUtils.clamp(
-        this.desiredPitch + dy * pitchSpeed,
+        this.desiredPitch - dy * pitchSpeed,
         0,
         this.maxPitchRad
       );
@@ -278,15 +279,14 @@ export class FreeMapCamera {
 
     this.applyCameraTransform();
 
-    // 3. Telemetria para a HUD
-    const zoomRatio =
-      (this.maxDistance - this.distance) / (this.maxDistance - this.minDistance);
+    // 3. Telemetria para a HUD (escala 0,7x a 120x)
+    const zoomLevel = this.zoomRefDistance / this.distance;
 
     return {
       pitchDeg: Math.round(this.pitch * RAD2DEG),
       yawDeg: Math.round((((this.yaw * RAD2DEG) % 360) + 360) % 360),
       distance: this.distance,
-      zoomPercent: Math.round(40 + zoomRatio * 260),
+      zoomLevel,
     };
   }
 
